@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delivery chat</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#e5ddd5;display:flex;flex-direction:column;height:100dvh}
+header{background:#075e54;color:#fff;padding:14px}
+#log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:80%;padding:8px 12px;border-radius:8px;background:#fff;white-space:pre-wrap;color:#111}
+.customer{align-self:flex-end;background:#dcf8c6}
+form{display:flex;gap:8px;padding:8px;background:#f0f0f0}
+input{flex:1;padding:10px;border-radius:20px;border:1px solid #ccc}
+button{border:0;background:#075e54;color:#fff;border-radius:20px;padding:0 18px}
+</style></head><body>
+<header>Delivery assistant</header><div id="log"></div>
+<form id="f"><input id="t" maxlength="1000" placeholder="Type a message" autocomplete="off"><button>Send</button></form>
+<script>
+const id=location.pathname.split('/').pop(),log=document.getElementById('log'),t=document.getElementById('t');let n=0;
+async function load(){const r=await fetch('/api/chat/'+id);if(!r.ok)return;const ms=await r.json();
+ if(ms.length===n)return;n=ms.length;log.replaceChildren(...ms.map(m=>{const d=document.createElement('div');
+ d.className='m '+m.sender;d.textContent=m.text;return d}));log.scrollTop=log.scrollHeight}
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const text=t.value.trim();if(!text)return;t.value='';
+ await fetch('/api/chat/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});load()};
+load();setInterval(load,3000);
+</script></body></html>

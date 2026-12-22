@@ -1,0 +1,13 @@
+{
+  "default": {
+    "display_name": "your seller",
+    "tone": "polite",
+    "languages": ["en", "hinglish", "hi", "ta"],
+    "allowed_actions": ["reschedule", "address", "landmark", "prepaid", "rto"]
+  },
+  "DemoBrand": {
+    "display_name": "Demo Brand",
+    "tone": "friendly",
+    "allowed_actions": ["reschedule", "address", "landmark", "rto"]
+  }
+}
