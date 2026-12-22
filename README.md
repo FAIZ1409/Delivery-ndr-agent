@@ -1,251 +1,202 @@
-# 🚚 Dellivery – AI-Powered NDR Agent
+# Dellivery NDR Rescue
 
-An intelligent Non-Delivery Report (NDR) resolution system that automates failed delivery management through AI-assisted customer conversations, shipment updates, and an operations dashboard.
+A multilingual, AI-assisted Non-Delivery Report (NDR) resolution pilot. The application uses FastAPI, SQLite, a rule-first conversation agent, optional masked LLM intent classification, a TMS adapter, a customer web chat and an operations console.
 
-## 📌 Project Overview
+> **Status:** Pilot implementation. The local automated test suite passes, but the hosted TMS API contract and some brief requirements still need verification/implementation. See [Feature status](docs/FEATURE_STATUS.md) and [Architecture](ARCHITECTURE.md).
 
-Dellivery NDR Agent is a Python-based application designed to reduce Return-to-Origin (RTO) deliveries by helping customers resolve delivery failures through an automated chat interface.
+## What it does
 
-The system identifies delivery issues, interacts with customers, understands their responses, and facilitates actions such as rescheduling deliveries, updating addresses, confirming cancellations, and escalating complex cases to human agents.
+- Starts a customer conversation from an AWB/NDR event.
+- Supports English, Hinglish, Hindi and Tamil through language detection and fixed reply templates.
+- Collects and confirms reschedule, address, landmark, prepaid or RTO actions before attempting a TMS write.
+- Uses a TMS client with pagination, a per-key rate limiter, retries/backoff and idempotency/read-back checks.
+- Stores conversations, messages, an AWB timeline and write outbox in SQLite.
+- Provides an authenticated operations console with filters, conversation history, human takeover and basic metrics.
+- Masks PII before optional LLM classification and in application logs/ops transcript responses.
 
-## ✨ Key Features
+## Architecture
 
-- **AI-Assisted Conversations:** Uses rule-based intent detection with optional LLM support for handling customer messages.
-- **Multilingual Support:** Supports English, Hindi, Hinglish, and Tamil.
-- **Delivery Rescheduling:** Allows customers to select a preferred delivery date and time slot.
-- **Address Management:** Collects and validates updated delivery addresses and PIN codes.
-- **Customer Interaction:** Provides a web-based chat interface for resolving delivery issues.
-- **Operations Dashboard:** Enables operations teams to monitor conversations, shipment statuses, and performance metrics.
-- **Human Takeover:** Escalates complex conversations to human agents.
-- **TMS Integration:** Connects with a mock Transport Management System for shipment retrieval and status updates.
-- **Safety & Reliability:** Includes explicit customer confirmation, PII masking, opt-out handling, and idempotent write operations.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for system diagrams, sequence flow, data model, security controls, decisions and known gaps.
 
-## 🛠️ Tech Stack
-
-| Category | Technologies |
-|---|---|
-| Backend | Python, FastAPI |
-| Frontend | HTML, CSS, JavaScript |
-| Database | SQLite |
-| AI / NLP | Rule-based NLU, Anthropic API (optional) |
-| API | REST API, HTTPX |
-| Server | Uvicorn |
-| Testing | Pytest |
-| Deployment | Docker |
-
-## 🏗️ System Architecture
+## Repository layout
 
 ```text
-       Customer / NDR Event
-               |
-               v
-        FastAPI Backend
-               |
-               v
-       NDR Agent Engine
-               |
-        Intent Detection
-               |
-       Rules + Optional LLM
-               |
-               v
-      Customer Confirmation
-               |
-               v
-       Action Validation
-               |
-               v
-         Mock TMS API
-               |
-               v
-       SQLite Database
-               |
-               v
-       Operations Console
-```
-
-## 📂 Project Structure
-
-```text
-dellivery-ndr-agent/
-│
+.
+├── README.md
+├── ARCHITECTURE.md
 ├── ndr/
-│   ├── app/
-│   │   ├── agent.py
-│   │   ├── config.py
-│   │   ├── db.py
-│   │   ├── main.py
-│   │   ├── nlu.py
-│   │   ├── pii.py
-│   │   ├── service.py
-│   │   ├── tms.py
-│   │   ├── templates.py
-│   │   └── static/
-│   │       ├── chat.html
-│   │       └── console.html
-│   │
-│   ├── config/
-│   │   └── brands.json
-│   │
-│   ├── docs/
-│   ├── eval/
-│   ├── tests/
-│   ├── mock_tms.py
+│   ├── app/                 # FastAPI, agent, NLU, TMS adapter, UI
+│   ├── config/brands.json   # Per-brand policy
+│   ├── docs/discovery.md    # Pilot discovery note
+│   ├── eval/run_eval.py     # Sample conversation evaluation harness
+│   ├── tests/               # Automated tests
+│   ├── mock_tms.py          # Local mock TMS
 │   ├── requirements.txt
-│   ├── Dockerfile
-│   └── README.md
-│
-└── README.md
+│   ├── .env.example
+│   └── Dockerfile
+└── docs/
+    ├── FEATURE_STATUS.md
+    ├── TEST_LOG.md
+    └── AI_USAGE.md
 ```
 
-## ⚙️ Installation & Setup
+## Requirements
 
-### Prerequisites
-
-- Python 3.10 or above
+- Python 3.10+
+- PowerShell on Windows, or a shell on macOS/Linux
 - Git
-- VS Code or any Python IDE
 
-### 1. Clone the Repository
+## Run locally (Windows PowerShell)
 
-```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd dellivery-ndr-agent/ndr
-```
+Open two PowerShell terminals in the `ndr` directory.
 
-### 2. Create a Virtual Environment
-
-```bash
-python -m venv venv
-```
-
-Activate it on Windows:
+**Terminal 1 — install and run the mock TMS:**
 
 ```powershell
-.\venv\Scripts\Activate.ps1
+python -m venv venv
+.env\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn mock_tms:app --port 9000
 ```
 
-### 3. Install Dependencies
+**Terminal 2 — run the application:**
+
+```powershell
+cd path\to\dellivery-ndr-agent\ndr
+.env\Scripts\Activate.ps1
+$env:TMS_BASE_URL="http://localhost:9000"
+$env:CONSOLE_TOKEN="replace-with-a-local-token"
+$env:ENABLE_EVAL_HOOKS="true"
+$env:POLL_SECONDS="0"
+python -m uvicorn app.main:app --port 8000 --reload
+```
+
+Open:
+
+- Operations console: http://localhost:8000/console
+- API docs: http://localhost:8000/docs
+
+Enter the same value used for `CONSOLE_TOKEN` when the console prompts for it. Use a sample AWB such as `AWB0001`, then select **Start chat** and open the customer view.
+
+## Run locally (macOS/Linux)
+
+From `ndr/`:
 
 ```bash
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Start the Mock TMS Server
-
-Open a separate terminal inside the `ndr` directory:
+Terminal 1:
 
 ```bash
 python -m uvicorn mock_tms:app --port 9000
 ```
 
-### 5. Start the Main Application
+Terminal 2:
 
-Open another terminal inside the same directory:
-
-```powershell
-$env:CONSOLE_TOKEN="faiz123"
-$env:ENABLE_EVAL_HOOKS="true"
+```bash
+export TMS_BASE_URL=http://localhost:9000
+export CONSOLE_TOKEN='replace-with-a-local-token'
+export ENABLE_EVAL_HOOKS=true
+export POLL_SECONDS=0
 python -m uvicorn app.main:app --port 8000 --reload
 ```
 
-## 🌐 Access the Application
+## Environment variables
 
-Once both servers are running:
+Copy `ndr/.env.example` to `ndr/.env` and set values in your environment/deployment platform. The application currently reads environment variables directly; it does not automatically load `.env` with python-dotenv.
 
-| Component | Local URL |
+| Variable | Purpose |
 |---|---|
-| Operations Console | http://localhost:8000/console |
-| Customer Chat | http://localhost:8000/chat/{conversation_id} |
-| API Documentation | http://localhost:8000/docs |
-| Mock TMS API | http://localhost:9000 |
-
-**Demo Instructions:**
-
-1. Open the Operations Console.
-2. Enter the console token: `faiz123`.
-3. Enter a sample AWB number: `AWB0001`.
-4. Click **Start Chat**.
-5. Open the Customer View.
-6. Interact with the agent to resolve the delivery issue.
-
-Sample AWB numbers are available from `AWB0001` to `AWB0250` in the mock TMS.
-
-## 🔑 Environment Configuration
-
-The application supports the following environment variables:
-
-| Variable | Description |
-|---|---|
-| `CONSOLE_TOKEN` | Authentication token for the operations console |
-| `ENABLE_EVAL_HOOKS` | Enables evaluation endpoints |
 | `TMS_BASE_URL` | TMS API base URL |
-| `TMS_API_KEY` | TMS authentication key |
-| `ANTHROPIC_API_KEY` | Optional LLM API key |
-| `REMINDER_MINUTES` | Customer reminder interval |
-| `POLL_SECONDS` | TMS polling interval; 0 disables polling |
+| `TMS_API_KEY` | Server-side TMS API key |
+| `TMS_RPM` | Rate limit per API key (default 30) |
+| `DB_PATH` | SQLite database path |
+| `CONSOLE_TOKEN` | Required console API token |
+| `ENABLE_EVAL_HOOKS` | Set `true` to enable evaluator routes |
+| `ANTHROPIC_API_KEY` | Optional LLM intent fallback |
+| `LLM_MODEL` | Optional Anthropic model |
+| `REMINDER_MINUTES` | One-reminder delay |
+| `POLL_SECONDS` | NDR polling interval; `0` disables polling |
+| `MSG_COST_INR` | Assumed per-message cost for metrics |
+| `LLM_COST_INR` | Assumed per-call LLM cost for metrics |
 
-Refer to `.env.example` for the configuration template.
+Never commit real credentials. `.env` and SQLite database files are ignored by Git.
 
-## 🧪 Testing
+## Evaluation API (required paths)
 
-Run the test suite:
+Enable with `ENABLE_EVAL_HOOKS=true`.
 
-```bash
+**Start a conversation**
+
+```http
+POST /api/eval/conversations
+Content-Type: application/json
+
+{"awb":"AWB0001","tms_api_key":"YOUR_SANDBOX_KEY"}
+```
+
+Response shape:
+
+```json
+{
+  "conversation_id": "conversation-id",
+  "messages": [{"text": "Initial localized message"}]
+}
+```
+
+**Send a customer message**
+
+```http
+POST /api/eval/conversations/CONVERSATION_ID/messages
+Content-Type: application/json
+
+{"text":"Tomorrow evening"}
+```
+
+Response shape:
+
+```json
+{"messages":[{"text":"Please confirm ... Reply YES or NO."}]}
+```
+
+The message endpoint returns after the synchronous agent/TMS handling completes. Keep these paths and JSON field names unchanged for the automated evaluator.
+
+## Test suite
+
+From `ndr/` with the virtual environment active:
+
+```powershell
 pytest -q
 ```
 
-The tests cover:
+Latest local run recorded in [docs/TEST_LOG.md](docs/TEST_LOG.md). The tests cover multilingual rescheduling, confirmation-before-write, lost write response, transient 500 retries, address PIN collection, RTO confirmation, STOP suppression, no refund/discount promises, PII masking, pagination, console auth, rate limiting and ambiguous confirmations.
 
-- Multilingual delivery rescheduling.
-- Customer confirmation before TMS updates.
-- Address and PIN code validation.
-- RTO confirmation.
-- Customer opt-out handling.
-- API authentication.
-- Retry handling and idempotent writes.
-- Personally identifiable information masking.
+## Sample-data evaluation harness
 
-## 🐳 Docker Deployment
+The harness is at `ndr/eval/run_eval.py`. Its loader currently expects JSON/JSONL fields such as `turns` or `messages` and an `expected_outcome`/`outcome`/`label`. The code comments explicitly say the real pilot-pack field mapping may need adjustment. Inspect and map the supplied sample conversation schema before treating any accuracy figure as representative.
 
-Build the Docker image:
+Example:
 
-```bash
-docker build -t dellivery-ndr .
+```powershell
+cd ndr
+python -m eval.run_eval ..\1797841775583-dellivery_pack_v1.1\sample_conversations.jsonl
 ```
 
-Run the container:
+## Demo credentials
 
-```bash
-docker run -p 8000:8000 -v ndr-data:/data -e CONSOLE_TOKEN=faiz123 dellivery-ndr
-```
+For a local demo only, set your own `CONSOLE_TOKEN` in the terminal and enter that same token in the console. There is no hard-coded production login. Use the local mock AWBs (for example `AWB0001`); use a sandbox tenant key only when testing the hosted sandbox.
 
-The mock TMS must also be accessible separately when using the local mock setup.
+## AI usage log
 
-## ⚠️ Current Limitations
+See [docs/AI_USAGE.md](docs/AI_USAGE.md). Complete it honestly with the tools actually used, what they assisted with, what was manually reviewed, and where AI was not used.
 
-- The current customer interaction is web-chat based; voice calling is not implemented.
-- The mock TMS is intended for local development and testing.
-- Real TMS integration requires verification of the external API contract and credentials.
-- SQLite currently stores application data without database-level encryption.
-- PIN code validation is basic and does not guarantee actual delivery serviceability.
+## Current status and limitations
 
-## 🚀 Future Enhancements
+See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md). In particular, the hosted TMS endpoint contract is not yet verified; remote STOP endpoint integration and actual PIN serviceability checks are not implemented; the date rules need to be tightened to match the brief; and this repository does not yet include a production WhatsApp provider.
 
-- Voice-based customer interaction.
-- WhatsApp integration.
-- Advanced multilingual NLP capabilities.
-- Real-time shipment tracking.
-- Enhanced analytics and reporting.
-- Production-ready database and authentication.
-- Improved delivery success prediction.
+## License
 
-## 👨‍💻 Author
-
-**Mohammed Faiz Y**
-
-Full Stack Developer | AI & Backend Development
-
----
-
-*Dellivery NDR Agent – Making failed deliveries easier to resolve through intelligent automation.*
+Add a license before accepting external contributions or distributing this project.
